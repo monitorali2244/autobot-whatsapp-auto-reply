@@ -1,9 +1,8 @@
 package com.smartreply.bot.ui
 
-import android.content.BroadcastReceiver
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -11,6 +10,11 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.view.View
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.LinearLayout
@@ -28,7 +32,9 @@ import com.smartreply.bot.databinding.ActivityMainBinding
 import com.smartreply.bot.engine.ReplyEngine
 import com.smartreply.bot.engine.SmartMatcher
 import com.smartreply.bot.engine.TtsHelper
-import com.smartreply.bot.service.WhatsAppNotificationListener
+import com.smartreply.bot.engine.WhatsAppWebBridge
+import com.smartreply.bot.service.BotKeepAliveService
+import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.text.SimpleDateFormat
@@ -42,10 +48,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var storage: BotStorage
     private lateinit var ttsHelper: TtsHelper
+    private lateinit var webBridge: WhatsAppWebBridge
     private val bgExecutor = Executors.newSingleThreadExecutor()
 
     private var editingRuleId: String? = null
     private var voiceTargetIsAnswer = false
+    private var isLinkedConnected = false
+    private var webLoaded = false
 
     private val languageOptions = listOf("ROMAN_URDU", "AUTO", "ENGLISH")
     private val languageLabels = listOf(
@@ -53,13 +62,6 @@ class MainActivity : AppCompatActivity() {
         "Auto (Roman Urdu / English)",
         "Sirf English"
     )
-
-    private val logReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            refreshStats()
-            if (binding.tabLogs.visibility == View.VISIBLE) renderLogs()
-        }
-    }
 
     private val voiceLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -101,6 +103,8 @@ class MainActivity : AppCompatActivity() {
         storage = BotStorage(this)
         ttsHelper = TtsHelper(this)
 
+        setupWebBridge()
+        setupWhatsAppWebView()
         setupSpinner()
         setupNavigation()
         setupActions()
@@ -110,32 +114,89 @@ class MainActivity : AppCompatActivity() {
         renderLogs()
         refreshConnectionStatus()
         refreshStats()
+
+        // Load WhatsApp Web in background right away so existing Linked Device session stays active
+        binding.webWhatsApp.loadUrl(WA_WEB_URL)
+        webLoaded = true
+
+        if (storage.getSettings().botEnabled) {
+            startKeepAliveService()
+        }
     }
 
     override fun onResume() {
         super.onResume()
-        refreshConnectionStatus()
+        binding.webWhatsApp.onResume()
+        binding.webWhatsApp.resumeTimers()
         refreshStats()
-        val filter = IntentFilter(WhatsAppNotificationListener.ACTION_LOG_UPDATED)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(logReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-        } else {
-            registerReceiver(logReceiver, filter)
-        }
-    }
-
-    override fun onPause() {
-        super.onPause()
-        try {
-            unregisterReceiver(logReceiver)
-        } catch (_: Exception) {
-        }
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        webBridge.shutdown()
         ttsHelper.shutdown()
         bgExecutor.shutdownNow()
+    }
+
+    private fun setupWebBridge() {
+        webBridge = WhatsAppWebBridge(
+            context = this,
+            storage = storage,
+            ttsHelper = ttsHelper,
+            onStatusChanged = { connected ->
+                runOnUiThread {
+                    if (isLinkedConnected != connected) {
+                        isLinkedConnected = connected
+                        refreshConnectionStatus()
+                    }
+                }
+            },
+            onSendReplyToWeb = { chatTitle, replyText ->
+                val qTitle = JSONObject.quote(chatTitle)
+                val qReply = JSONObject.quote(replyText)
+                runOnUiThread {
+                    binding.webWhatsApp.evaluateJavascript(
+                        "window.__autobotSendReply && window.__autobotSendReply($qTitle, $qReply);",
+                        null
+                    )
+                }
+            },
+            onLogAdded = {
+                runOnUiThread {
+                    refreshStats()
+                    if (binding.tabLogs.visibility == View.VISIBLE) renderLogs()
+                }
+            }
+        )
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun setupWhatsAppWebView() {
+        val wv = binding.webWhatsApp
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
+
+        wv.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            builtInZoomControls = true
+            displayZoomControls = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            userAgentString =
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        }
+
+        wv.addJavascriptInterface(webBridge, "BotBridge")
+        wv.webChromeClient = WebChromeClient()
+        wv.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                view?.evaluateJavascript(WhatsAppWebBridge.INJECT_JS, null)
+            }
+        }
     }
 
     private fun setupSpinner() {
@@ -178,14 +239,39 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupActions() {
-        // Connect WhatsApp Notification Access
+        // Show / Hide Linked Device WebView
         binding.btnConnectWhatsApp.setOnClickListener {
-            try {
-                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                toast("SmartReply Bot ko ON karein!")
-            } catch (_: Exception) {
-                toast("Notification Settings open nahi ho saki")
+            val showing = binding.webWhatsApp.visibility == View.VISIBLE
+            binding.webWhatsApp.visibility = if (showing) View.GONE else View.VISIBLE
+            if (!webLoaded) {
+                binding.webWhatsApp.loadUrl(WA_WEB_URL)
+                webLoaded = true
             }
+            refreshConnectionStatus()
+        }
+
+        binding.btnReloadWeb.setOnClickListener {
+            binding.webWhatsApp.visibility = View.VISIBLE
+            binding.webWhatsApp.reload()
+            toast("Linked Device refresh ho raha hai...")
+        }
+
+        binding.btnLogoutWeb.setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("WhatsApp Disconnect Karein?")
+                .setMessage("Linked Device session clear ho jaye ga.")
+                .setPositiveButton("Haan") { _, _ ->
+                    CookieManager.getInstance().removeAllCookies(null)
+                    CookieManager.getInstance().flush()
+                    android.webkit.WebStorage.getInstance().deleteAllData()
+                    binding.webWhatsApp.clearCache(true)
+                    isLinkedConnected = false
+                    binding.webWhatsApp.loadUrl(WA_WEB_URL)
+                    refreshConnectionStatus()
+                    toast("Disconnect ho gaya")
+                }
+                .setNegativeButton("Nahi", null)
+                .show()
         }
 
         // Ignore battery optimization so Android keeps bot alive long-term
@@ -221,8 +307,14 @@ class MainActivity : AppCompatActivity() {
         }
         binding.swMasterBot.setOnCheckedChangeListener { _, checked ->
             quickSave()
-            if (checked && !WhatsAppNotificationListener.isNotificationAccessEnabled(this)) {
-                toast("Pehle Connect WhatsApp button se access allow karein!")
+            if (checked) {
+                startKeepAliveService()
+                if (!isLinkedConnected) {
+                    binding.webWhatsApp.visibility = View.VISIBLE
+                    toast("Pehle 'Open Linked Device' mein apna WhatsApp link karein!")
+                }
+            } else {
+                stopService(Intent(this, BotKeepAliveService::class.java))
             }
         }
         binding.swWaBusiness.setOnCheckedChangeListener { _, _ -> quickSave() }
@@ -318,6 +410,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun startKeepAliveService() {
+        val intent = Intent(this, BotKeepAliveService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
+    }
+
     private fun launchVoiceInput(forAnswer: Boolean) {
         voiceTargetIsAnswer = forAnswer
         try {
@@ -360,15 +461,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshConnectionStatus() {
-        val connected = WhatsAppNotificationListener.isNotificationAccessEnabled(this)
-        if (connected) {
-            binding.tvConnectionBadge.text = "● Connected"
+        val showing = binding.webWhatsApp.visibility == View.VISIBLE
+        if (isLinkedConnected) {
+            binding.tvConnectionBadge.text = "● Linked"
             binding.tvConnectionBadge.setTextColor(ContextCompat.getColor(this, R.color.accent_bright))
-            binding.btnConnectWhatsApp.text = "WhatsApp Connected (Settings)"
+            binding.btnConnectWhatsApp.text = if (showing) "Hide WhatsApp Screen" else "Show WhatsApp Screen"
         } else {
-            binding.tvConnectionBadge.text = "● Not Connected"
+            binding.tvConnectionBadge.text = "● Link Karein"
             binding.tvConnectionBadge.setTextColor(ContextCompat.getColor(this, R.color.warn))
-            binding.btnConnectWhatsApp.text = "Connect WhatsApp (Allow Access)"
+            binding.btnConnectWhatsApp.text = if (showing) "Hide Linked Device" else "Open Linked Device"
         }
     }
 
@@ -429,9 +530,7 @@ class MainActivity : AppCompatActivity() {
                 ).apply { topMargin = 16 }
             }
 
-            val topRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-            }
+            val topRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             val tvQ = TextView(this).apply {
                 text = r.question
                 setTextColor(ContextCompat.getColor(this@MainActivity, R.color.accent_bright))
@@ -601,5 +700,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun toast(msg: String) {
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    }
+
+    companion object {
+        private const val WA_WEB_URL = "https://web.whatsapp.com"
     }
 }

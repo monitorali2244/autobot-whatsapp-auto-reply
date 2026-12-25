@@ -191,7 +191,7 @@
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Connect Card -->
+                <!-- Connect Card (Linked Device - No Notification Permission!) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -203,7 +203,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="🔗 Connect WhatsApp Business"
+                        android:text="🔗 Connect WhatsApp (Linked Device)"
                         android:textColor="@color/text_primary"
                         android:textSize="15sp"
                         android:textStyle="bold" />
@@ -213,26 +213,58 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="Niche button daba kar SmartReply Bot ko Notification Access allow karein. Yeh 100% safe hai — WhatsApp ban ka koi khatra nahi!"
+                        android:text="Niche 'Open Linked Device' dabayein → 'Link with phone number' ya QR code se apna WhatsApp Business connect karein. Koi notification permission nahi chahiye!"
                         android:textColor="@color/text_muted"
                         android:textSize="12sp" />
 
-                    <Button
-                        android:id="@+id/btnConnectWhatsApp"
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
-                        android:backgroundTint="@color/accent"
-                        android:text="Connect WhatsApp (Allow Access)"
-                        android:textColor="#062119"
-                        android:textStyle="bold" />
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btnConnectWhatsApp"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:backgroundTint="@color/accent"
+                            android:text="Open Linked Device"
+                            android:textColor="#062119"
+                            android:textStyle="bold" />
+
+                        <Button
+                            android:id="@+id/btnReloadWeb"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:text="↻"
+                            android:textColor="@color/text_primary" />
+
+                        <Button
+                            android:id="@+id/btnLogoutWeb"
+                            style="@style/Widget.Material3.Button.OutlinedButton"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="6dp"
+                            android:text="Logout"
+                            android:textColor="@color/danger" />
+                    </LinearLayout>
+
+                    <WebView
+                        android:id="@+id/webWhatsApp"
+                        android:layout_width="match_parent"
+                        android:layout_height="460dp"
+                        android:layout_marginTop="10dp"
+                        android:visibility="gone" />
 
                     <Button
                         android:id="@+id/btnBatteryOpt"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="8dp"
                         android:text="Background Battery Protection OFF"
                         android:textColor="@color/text_primary" />
                 </LinearLayout>
