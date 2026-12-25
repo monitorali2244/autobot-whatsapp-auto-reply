@@ -21,6 +21,7 @@ class WhatsAppWebBridge(
     private val ttsHelper: TtsHelper,
     private val onStatusChanged: (connected: Boolean) -> Unit,
     private val onDebugEvent: (statusText: String) -> Unit,
+    private val onTapWebView: (xCss: Float, yCss: Float) -> Unit,
     private val onSendReplyToWeb: (chatTitle: String, replyText: String) -> Unit,
     private val onLogAdded: () -> Unit,
     private val onLearnedUpdated: (addedCount: Int) -> Unit
@@ -37,6 +38,11 @@ class WhatsAppWebBridge(
     @JavascriptInterface
     fun onDebug(msg: String) {
         onDebugEvent(msg)
+    }
+
+    @JavascriptInterface
+    fun tapAt(xCss: Float, yCss: Float) {
+        onTapWebView(xCss, yCss)
     }
 
     @JavascriptInterface
@@ -192,12 +198,27 @@ class WhatsAppWebBridge(
 
               function clickElement(el) {
                 if (!el) return;
+                try { if (typeof el.click === 'function') el.click(); } catch (e) {}
                 const opts = { bubbles: true, cancelable: true, view: window };
                 el.dispatchEvent(new PointerEvent('pointerdown', opts));
                 el.dispatchEvent(new MouseEvent('mousedown', opts));
                 el.dispatchEvent(new PointerEvent('pointerup', opts));
                 el.dispatchEvent(new MouseEvent('mouseup', opts));
                 el.dispatchEvent(new MouseEvent('click', opts));
+              }
+
+              function openChatRow(row) {
+                if (!row) return;
+                const titleSpan = row.querySelector('span[dir="auto"][title]') || row.querySelector('[title]');
+                const cell = row.querySelector('[role="gridcell"]') || row.querySelector('[tabindex]') || row.firstElementChild || row;
+                clickElement(titleSpan);
+                clickElement(cell);
+                try {
+                  const rect = (titleSpan || cell).getBoundingClientRect();
+                  if (rect && rect.width > 0 && rect.height > 0 && window.BotBridge && window.BotBridge.tapAt) {
+                    window.BotBridge.tapAt(rect.left + rect.width / 2, rect.top + rect.height / 2);
+                  }
+                } catch (e) {}
               }
 
               function getChatRows() {
@@ -329,8 +350,7 @@ class WhatsAppWebBridge(
                     }
 
                     if ((isUnread || previewChanged) && !openedUnread && title && title !== activeTitle) {
-                      const target = row.querySelector('[tabindex], [role="gridcell"]') || row.firstElementChild || row;
-                      clickElement(target);
+                      openChatRow(row);
                       openedUnread = true;
                       window.BotBridge && window.BotBridge.onDebug('Opening chat: ' + title);
                     }

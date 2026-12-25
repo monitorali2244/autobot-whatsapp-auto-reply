@@ -186,6 +186,27 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             },
+            onTapWebView = { xCss, yCss ->
+                runOnUiThread {
+                    try {
+                        val scale = binding.webWhatsApp.scale
+                        val xPx = xCss * scale
+                        val yPx = yCss * scale
+                        val downTime = android.os.SystemClock.uptimeMillis()
+                        val down = android.view.MotionEvent.obtain(
+                            downTime, downTime, android.view.MotionEvent.ACTION_DOWN, xPx, yPx, 0
+                        )
+                        val up = android.view.MotionEvent.obtain(
+                            downTime, downTime + 40, android.view.MotionEvent.ACTION_UP, xPx, yPx, 0
+                        )
+                        binding.webWhatsApp.dispatchTouchEvent(down)
+                        binding.webWhatsApp.dispatchTouchEvent(up)
+                        down.recycle()
+                        up.recycle()
+                    } catch (_: Exception) {
+                    }
+                }
+            },
             onSendReplyToWeb = { chatTitle, replyText ->
                 val qTitle = JSONObject.quote(chatTitle)
                 val qReply = JSONObject.quote(replyText)
