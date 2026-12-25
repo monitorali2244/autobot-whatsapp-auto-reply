@@ -111,7 +111,7 @@ class BotStorage(context: Context) {
             .putString("business_info", s.businessInfo.trim())
             .putString("owner_name_export", s.ownerNameInExport.trim())
             .putString("ignore_contacts", s.ignoreContacts.trim())
-            .putInt("reply_delay_sec", s.replyDelaySeconds.coerceIn(0, 15))
+            .putInt("reply_delay_sec", s.replyDelaySeconds.coerceIn(0, 60))
             .putInt("cooldown_sec", s.cooldownSeconds.coerceIn(0, 300))
             .putBoolean("speak_tts", s.speakRepliesTts)
             .putString("fallback_msg", s.fallbackMessage.trim())

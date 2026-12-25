@@ -89,7 +89,7 @@
                         android:id="@+id/swMasterBot"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Bot CHALU / BAND (Master Switch)"
+                        android:text="Turn Bot ON / OFF (Master Switch)"
                         android:textColor="@color/text_primary"
                         android:textSize="15sp"
                         android:textStyle="bold" />
@@ -98,7 +98,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="WhatsApp band ho tab bhi background mein safe tareeqay se jawab de ga."
+                        android:text="Works automatically in the background even when WhatsApp is closed."
                         android:textColor="@color/text_muted"
                         android:textSize="12sp" />
 
@@ -130,7 +130,7 @@
                             <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="Aaj Total"
+                                android:text="Today Total"
                                 android:textColor="@color/text_muted"
                                 android:textSize="11sp" />
                         </LinearLayout>
@@ -191,6 +191,60 @@
                     </LinearLayout>
                 </LinearLayout>
 
+                <!-- Live Working Monitor Card -->
+                <LinearLayout
+                    android:id="@+id/cardLiveMonitor"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_card"
+                    android:orientation="vertical"
+                    android:padding="14dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="⚡ Live Bot Monitor"
+                            android:textColor="@color/text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvWorkTimer"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Idle"
+                            android:textColor="@color/accent_bright"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvWorkQuestion"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="Incoming Question: Waiting for messages..."
+                        android:textColor="@color/text_muted"
+                        android:textSize="12.5sp" />
+
+                    <TextView
+                        android:id="@+id/tvWorkReply"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Auto Reply: —"
+                        android:textColor="@color/text_primary"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
                 <!-- Connect Card (Linked Device - No Notification Permission!) -->
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -213,7 +267,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="Niche 'Open Linked Device' dabayein → 'Link with phone number' ya QR code se apna WhatsApp Business connect karein. Koi notification permission nahi chahiye!"
+                        android:text="Tap 'Open Linked Device' below and link with phone number or QR code. No notification permission required!"
                         android:textColor="@color/text_muted"
                         android:textSize="12sp" />
 
@@ -255,9 +309,17 @@
                     <WebView
                         android:id="@+id/webWhatsApp"
                         android:layout_width="match_parent"
-                        android:layout_height="460dp"
-                        android:layout_marginTop="10dp"
-                        android:visibility="gone" />
+                        android:layout_height="1dp"
+                        android:layout_marginTop="10dp" />
+
+                    <TextView
+                        android:id="@+id/tvDebugStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="Status: Waiting for WhatsApp Web..."
+                        android:textColor="@color/accent_bright"
+                        android:textSize="11.5sp" />
 
                     <Button
                         android:id="@+id/btnBatteryOpt"
@@ -265,7 +327,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Background Battery Protection OFF"
+                        android:text="Disable Battery Optimization (Keep Alive)"
                         android:textColor="@color/text_primary" />
                 </LinearLayout>
 
@@ -281,7 +343,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="🎛️ Feature Toggles (Alag Alag ON/OFF)"
+                        android:text="🎛️ Feature Toggles (Individual ON/OFF)"
                         android:textColor="@color/text_primary"
                         android:textSize="15sp"
                         android:textStyle="bold" />
@@ -298,28 +360,28 @@
                         android:id="@+id/swWaNormal"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Normal WhatsApp Auto-Reply"
+                        android:text="Personal WhatsApp Auto-Reply"
                         android:textColor="@color/text_primary" />
 
                     <com.google.android.material.switchmaterial.SwitchMaterial
                         android:id="@+id/swGroups"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Group Messages mein Reply"
+                        android:text="Reply in Group Chats"
                         android:textColor="@color/text_primary" />
 
                     <com.google.android.material.switchmaterial.SwitchMaterial
                         android:id="@+id/swFixedEnabled"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Fixed Q&amp;A (Offline Replies)"
+                        android:text="Fixed Q&amp;A (Offline Instant Replies)"
                         android:textColor="@color/text_primary" />
 
                     <com.google.android.material.switchmaterial.SwitchMaterial
                         android:id="@+id/swLearnedEnabled"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Purani Chats Matching (Offline)"
+                        android:text="Learned Chats Matching (Offline)"
                         android:textColor="@color/text_primary" />
                 </LinearLayout>
 
@@ -580,7 +642,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="🧠 Purani Chats se Seekhein"
+                        android:text="🧠 Auto-Learn from Your WhatsApp Chats"
                         android:textColor="@color/text_primary"
                         android:textSize="15sp"
                         android:textStyle="bold" />
@@ -589,9 +651,19 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="WhatsApp Business se 'Export Chat (.txt)' kar ke file upload karein ya sawal-jawab paste karein. Bot aap ka andaaz aur jawab seekh le ga!"
+                        android:text="Bot automatically reads your linked WhatsApp chats to learn how you reply! Tap below to scan your recent chats right now (or optionally import a .txt export)."
                         android:textColor="@color/text_muted"
                         android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btnAutoScanChats"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:backgroundTint="@color/accent"
+                        android:text="🔄 Auto-Scan &amp; Learn from WhatsApp"
+                        android:textColor="#062119"
+                        android:textStyle="bold" />
 
                     <EditText
                         android:id="@+id/etOwnerHint"

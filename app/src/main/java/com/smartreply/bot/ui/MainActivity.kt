@@ -55,6 +55,16 @@ class MainActivity : AppCompatActivity() {
     private var voiceTargetIsAnswer = false
     private var isLinkedConnected = false
     private var webLoaded = false
+    private var webExpanded = false
+    private val uiHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val injectWatchdog = object : Runnable {
+        override fun run() {
+            if (webLoaded) {
+                binding.webWhatsApp.evaluateJavascript(WhatsAppWebBridge.INJECT_JS, null)
+            }
+            uiHandler.postDelayed(this, 5000L)
+        }
+    }
 
     private val languageOptions = listOf("ROMAN_URDU", "AUTO", "ENGLISH")
     private val languageLabels = listOf(
@@ -118,6 +128,7 @@ class MainActivity : AppCompatActivity() {
         // Load WhatsApp Web in background right away so existing Linked Device session stays active
         binding.webWhatsApp.loadUrl(WA_WEB_URL)
         webLoaded = true
+        uiHandler.postDelayed(injectWatchdog, 3000L)
 
         if (storage.getSettings().botEnabled) {
             startKeepAliveService()
@@ -133,6 +144,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        uiHandler.removeCallbacks(injectWatchdog)
         webBridge.shutdown()
         ttsHelper.shutdown()
         bgExecutor.shutdownNow()
@@ -148,6 +160,29 @@ class MainActivity : AppCompatActivity() {
                     if (isLinkedConnected != connected) {
                         isLinkedConnected = connected
                         refreshConnectionStatus()
+                    }
+                    if (connected && binding.tvDebugStatus.text.toString().startsWith("Status: Waiting")) {
+                        binding.tvDebugStatus.text = "Status: WhatsApp Linked! Waiting for incoming messages..."
+                    }
+                }
+            },
+            onDebugEvent = { statusText ->
+                runOnUiThread {
+                    if (statusText.startsWith("WORKING|")) {
+                        val parts = statusText.split("|", limit = 6)
+                        if (parts.size >= 6) {
+                            val sender = parts[1]
+                            val question = parts[2]
+                            val source = parts[3]
+                            val reply = parts[4]
+                            val timer = parts[5]
+                            binding.tvWorkTimer.text = timer
+                            binding.tvWorkQuestion.text = "From $sender: \"$question\""
+                            binding.tvWorkReply.text = "[$source] $reply"
+                            binding.tvDebugStatus.text = "Status: $timer ($sender)"
+                        }
+                    } else {
+                        binding.tvDebugStatus.text = "Status: $statusText"
                     }
                 }
             },
@@ -165,6 +200,12 @@ class MainActivity : AppCompatActivity() {
                 runOnUiThread {
                     refreshStats()
                     if (binding.tabLogs.visibility == View.VISIBLE) renderLogs()
+                }
+            },
+            onLearnedUpdated = { added ->
+                runOnUiThread {
+                    if (binding.tabLearn.visibility == View.VISIBLE) renderLearned()
+                    toast("Auto-learned $added new Q&A pairs!")
                 }
             }
         )
@@ -238,20 +279,28 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setWebExpanded(expand: Boolean) {
+        webExpanded = expand
+        val dp = if (expand) 460 else 1
+        val px = (dp * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        val lp = binding.webWhatsApp.layoutParams
+        lp.height = px
+        binding.webWhatsApp.layoutParams = lp
+        refreshConnectionStatus()
+    }
+
     private fun setupActions() {
-        // Show / Hide Linked Device WebView
+        // Show / Hide Linked Device WebView (stays active at 1dp when minimized)
         binding.btnConnectWhatsApp.setOnClickListener {
-            val showing = binding.webWhatsApp.visibility == View.VISIBLE
-            binding.webWhatsApp.visibility = if (showing) View.GONE else View.VISIBLE
+            setWebExpanded(!webExpanded)
             if (!webLoaded) {
                 binding.webWhatsApp.loadUrl(WA_WEB_URL)
                 webLoaded = true
             }
-            refreshConnectionStatus()
         }
 
         binding.btnReloadWeb.setOnClickListener {
-            binding.webWhatsApp.visibility = View.VISIBLE
+            setWebExpanded(true)
             binding.webWhatsApp.reload()
             toast("Linked Device refresh ho raha hai...")
         }
@@ -347,6 +396,16 @@ class MainActivity : AppCompatActivity() {
         binding.btnSpeakA.setOnClickListener { ttsHelper.speak(binding.etRuleA.text.toString()) }
         binding.btnSaveRule.setOnClickListener { saveRuleFromForm() }
         binding.btnClearRuleForm.setOnClickListener { resetRuleForm() }
+
+        // Auto-scan linked WhatsApp chats
+        binding.btnAutoScanChats.setOnClickListener {
+            if (!isLinkedConnected) {
+                toast("Please link WhatsApp first on the Connect tab!")
+                return@setOnClickListener
+            }
+            binding.webWhatsApp.evaluateJavascript("window.__autobotScanHistory && window.__autobotScanHistory(12);", null)
+            toast("Scanning your recent WhatsApp chats automatically...")
+        }
 
         // Learned chats import
         binding.btnPickTxt.setOnClickListener {
@@ -461,7 +520,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun refreshConnectionStatus() {
-        val showing = binding.webWhatsApp.visibility == View.VISIBLE
+        val showing = webExpanded
         if (isLinkedConnected) {
             binding.tvConnectionBadge.text = "● Linked"
             binding.tvConnectionBadge.setTextColor(ContextCompat.getColor(this, R.color.accent_bright))
