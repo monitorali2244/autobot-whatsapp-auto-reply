@@ -71,11 +71,11 @@ class WhatsAppWebBridge(
 
         val settings = storage.getSettings()
         if (!settings.botEnabled) {
-            onDebugEvent("Message mila ($sender) lekin Bot OFF hai")
+            onDebugEvent("Message from $sender ignored (Bot is OFF)")
             return
         }
         if (isGroup && !settings.replyGroups) {
-            onDebugEvent("Group message ignore kiya ($sender)")
+            onDebugEvent("Group message ignored ($sender)")
             return
         }
         if (isIgnoredContact(sender, settings.ignoreContacts)) {
@@ -83,7 +83,7 @@ class WhatsAppWebBridge(
             return
         }
         if (settings.scheduleEnabled && !isWithinSchedule(settings.scheduleStartHour, settings.scheduleEndHour)) {
-            onDebugEvent("Schedule ke bahar hai, reply nahi diya")
+            onDebugEvent("Outside schedule hours — skipped $sender")
             return
         }
 
@@ -98,7 +98,7 @@ class WhatsAppWebBridge(
         val lastSent = lastReplyByChat[sender]
         val cooldownMs = settings.cooldownSeconds.toLong() * 1000L
         if (lastSent != null && (now - lastSent) < cooldownMs) {
-            onDebugEvent("Cooldown active ($sender) — wait kar raha hai")
+            onDebugEvent("Cooldown active for $sender")
             return
         }
 
@@ -126,7 +126,7 @@ class WhatsAppWebBridge(
                 if (!current.botEnabled) return@execute
 
                 lastReplyByChat[sender] = System.currentTimeMillis()
-                onDebugEvent("WORKING|$sender|$incoming|${match.source}|${match.reply}|✅ Sent!")
+                onDebugEvent("WORKING|$sender|$incoming|${match.source}|${match.reply}|Sending now...")
                 onSendReplyToWeb(sender, match.reply)
 
                 storage.addLog(
@@ -182,6 +182,7 @@ class WhatsAppWebBridge(
               const seenIds = new Set();
               let busy = false;
               let lastConnected = null;
+              let tickCount = 0;
 
               function isConnected() {
                 return !!(document.querySelector('#pane-side') || document.querySelector('[data-testid="chat-list"]'));
@@ -190,13 +191,31 @@ class WhatsAppWebBridge(
               function clickElement(el) {
                 if (!el) return;
                 const opts = { bubbles: true, cancelable: true, view: window };
+                el.dispatchEvent(new PointerEvent('pointerdown', opts));
                 el.dispatchEvent(new MouseEvent('mousedown', opts));
+                el.dispatchEvent(new PointerEvent('pointerup', opts));
                 el.dispatchEvent(new MouseEvent('mouseup', opts));
                 el.dispatchEvent(new MouseEvent('click', opts));
               }
 
+              function getChatRows() {
+                const pane = document.querySelector('#pane-side') || document.querySelector('[data-testid="chat-list"]');
+                if (!pane) return [];
+                let rows = Array.from(pane.querySelectorAll('[role="listitem"], [role="row"]'));
+                if (!rows.length) {
+                  rows = Array.from(pane.querySelectorAll('[data-testid="cell-frame-container"]'));
+                }
+                if (!rows.length) {
+                  const grid = pane.querySelector('[role="grid"]') || pane.firstElementChild;
+                  if (grid) rows = Array.from(grid.children);
+                }
+                return rows;
+              }
+
               function getChatTitleFromRow(row) {
-                const titleEl = row.querySelector('span[dir="auto"][title]') || row.querySelector('[title]');
+                const titleEl = row.querySelector('span[dir="auto"][title]') ||
+                                row.querySelector('[title]') ||
+                                row.querySelector('span[dir="auto"]');
                 return titleEl ? (titleEl.getAttribute('title') || titleEl.innerText || '').trim() : '';
               }
 
@@ -210,35 +229,53 @@ class WhatsAppWebBridge(
               function getLastIncomingInMain() {
                 const main = document.querySelector('#main');
                 if (!main) return null;
-                const incoming = main.querySelectorAll('div.message-in');
+                let incoming = Array.from(main.querySelectorAll('div.message-in'));
+                if (!incoming.length) {
+                  incoming = Array.from(main.querySelectorAll('[data-id^="false_"]'));
+                }
                 if (!incoming.length) return null;
+
+                // Ensure the very last message in the chat is actually incoming (not our own reply)
+                const allMsgs = Array.from(main.querySelectorAll('div.message-in, div.message-out, [data-id^="false_"], [data-id^="true_"]'));
+                if (allMsgs.length) {
+                  const veryLast = allMsgs[allMsgs.length - 1];
+                  const lastId = veryLast.getAttribute('data-id') || '';
+                  if (veryLast.classList.contains('message-out') || lastId.startsWith('true_')) {
+                    return null;
+                  }
+                }
+
                 const last = incoming[incoming.length - 1];
                 const idEl = last.closest('[data-id]') || last;
                 const msgId = idEl.getAttribute('data-id') || '';
                 const textEl = last.querySelector('span.selectable-text span') ||
                                last.querySelector('span.selectable-text') ||
-                               last.querySelector('[data-testid="msg-container"] span[dir="ltr"]');
-                const text = textEl ? textEl.innerText.trim() : '';
+                               last.querySelector('[data-testid="msg-container"] span[dir]') ||
+                               last.querySelector('span[dir="ltr"], span[dir="rtl"], span[dir="auto"]');
+                const text = (textEl ? textEl.innerText : '').trim();
                 if (!text) return null;
                 return { msgId, text };
               }
 
               function hasUnreadBadge(row) {
-                // Covers multiple WhatsApp Web versions & locales
-                const badge = row.querySelector(
-                  'span[aria-label*="unread" i], div[aria-label*="unread" i], span[data-icon="unread-count"], [data-testid="icon-unread-count"]'
-                );
-                if (badge) return true;
-                // Fallback: look for numeric unread pill on the right side of the row
+                if (row.querySelector('span[aria-label*="unread" i], div[aria-label*="unread" i], span[data-icon="unread-count"], [data-testid="icon-unread-count"]')) {
+                  return true;
+                }
                 const spans = row.querySelectorAll('span');
                 for (const s of spans) {
                   const aria = (s.getAttribute('aria-label') || '').toLowerCase();
                   if (aria.includes('unread')) return true;
+                  // Unread counter pill is typically a small span with only 1-3 digits
+                  const txt = (s.innerText || '').trim();
+                  if (/^\d{1,3}$/.test(txt) && s.children.length === 0) {
+                    const bg = window.getComputedStyle(s).backgroundColor;
+                    if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') return true;
+                  }
                 }
                 return false;
               }
 
-              // Main scanner loop (every 1.8s)
+              // Main scanner loop (every 1.6s)
               setInterval(() => {
                 const conn = isConnected();
                 if (conn !== lastConnected) {
@@ -248,7 +285,7 @@ class WhatsAppWebBridge(
                 if (!conn || busy) return;
 
                 try {
-                  // 1. Check active open chat's latest incoming message
+                  tickCount++;
                   const activeTitle = getActiveChatTitle();
                   const lastIn = getLastIncomingInMain();
                   if (activeTitle && lastIn && lastIn.text) {
@@ -260,16 +297,26 @@ class WhatsAppWebBridge(
                     }
                   }
 
-                  // 2. Check unread chats in #pane-side and open the first unread one
-                  const rows = document.querySelectorAll('#pane-side [role="listitem"], #pane-side [role="row"]');
+                  const rows = getChatRows();
+                  let unreadCount = 0;
+                  let openedUnread = false;
                   for (const row of rows) {
                     if (hasUnreadBadge(row)) {
-                      const title = getChatTitleFromRow(row);
-                      if (title && title !== activeTitle) {
-                        clickElement(row.firstElementChild || row);
-                        break;
+                      unreadCount++;
+                      if (!openedUnread) {
+                        const title = getChatTitleFromRow(row);
+                        if (title && title !== activeTitle) {
+                          const target = row.querySelector('[tabindex], [role="gridcell"]') || row.firstElementChild || row;
+                          clickElement(target);
+                          openedUnread = true;
+                          window.BotBridge && window.BotBridge.onDebug('Opening unread chat: ' + title);
+                        }
                       }
                     }
+                  }
+
+                  if (tickCount % 6 === 0 && !openedUnread) {
+                    window.BotBridge && window.BotBridge.onDebug('Linked • Watching ' + rows.length + ' chats (' + unreadCount + ' unread)');
                   }
 
                   if (seenIds.size > 400) {
@@ -277,23 +324,20 @@ class WhatsAppWebBridge(
                     seenIds.delete(first);
                   }
                 } catch (e) {}
-              }, 1800);
+              }, 1600);
 
               function insertTextIntoCompose(box, text) {
                 box.focus();
-                // Method 1: ClipboardEvent paste (works reliably with WhatsApp Web's Lexical editor)
                 try {
                   const dt = new DataTransfer();
                   dt.setData('text/plain', text);
-                  const pasteEvt = new ClipboardEvent('paste', {
+                  box.dispatchEvent(new ClipboardEvent('paste', {
                     clipboardData: dt,
                     bubbles: true,
                     cancelable: true
-                  });
-                  box.dispatchEvent(pasteEvt);
+                  }));
                 } catch (e) {}
 
-                // Method 2: Fallback to execCommand if box is still empty
                 if (!box.innerText || !box.innerText.trim()) {
                   try {
                     document.execCommand('insertText', false, text);
@@ -307,10 +351,11 @@ class WhatsAppWebBridge(
                 try {
                   const activeTitle = getActiveChatTitle();
                   if (targetTitle && activeTitle !== targetTitle) {
-                    const rows = document.querySelectorAll('#pane-side [role="listitem"], #pane-side [role="row"]');
+                    const rows = getChatRows();
                     for (const row of rows) {
                       if (getChatTitleFromRow(row) === targetTitle) {
-                        clickElement(row.firstElementChild || row);
+                        const target = row.querySelector('[tabindex], [role="gridcell"]') || row.firstElementChild || row;
+                        clickElement(target);
                         break;
                       }
                     }
@@ -322,7 +367,7 @@ class WhatsAppWebBridge(
                                   document.querySelector('#main footer div[contenteditable="true"]') ||
                                   document.querySelector('footer div[contenteditable="true"]');
                       if (!box) {
-                        window.BotBridge && window.BotBridge.onDebug('Compose box nahi mila');
+                        window.BotBridge && window.BotBridge.onDebug('Error: Compose box not found');
                         busy = false;
                         return;
                       }
@@ -334,35 +379,39 @@ class WhatsAppWebBridge(
                                         document.querySelector('button span[data-icon="send"]')?.closest('button');
                         if (sendBtn) {
                           clickElement(sendBtn);
-                          window.BotBridge && window.BotBridge.onDebug('Reply bhej diya gaya: ' + targetTitle);
+                          window.BotBridge && window.BotBridge.onDebug('✅ Reply sent to ' + targetTitle);
                         } else {
                           box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
-                          window.BotBridge && window.BotBridge.onDebug('Enter se reply bheja: ' + targetTitle);
+                          window.BotBridge && window.BotBridge.onDebug('✅ Sent via Enter to ' + targetTitle);
                         }
                         setTimeout(() => { busy = false; }, 700);
-                      }, 450);
+                      }, 500);
                     } catch (e) {
                       window.BotBridge && window.BotBridge.onDebug('Send error: ' + e.message);
                       busy = false;
                     }
-                  }, 550);
+                  }, 600);
                 } catch (e) {
                   busy = false;
                 }
               };
+
               function extractVisiblePairs() {
                 const main = document.querySelector('#main');
                 if (!main) return [];
-                const nodes = main.querySelectorAll('div.message-in, div.message-out');
+                const nodes = main.querySelectorAll('div.message-in, div.message-out, [data-id^="false_"], [data-id^="true_"]');
                 const pairs = [];
                 let lastCustomerText = null;
                 for (const node of nodes) {
                   const textEl = node.querySelector('span.selectable-text span') || node.querySelector('span.selectable-text');
                   const txt = textEl ? textEl.innerText.trim() : '';
                   if (!txt) continue;
-                  if (node.classList.contains('message-in')) {
+                  const id = node.getAttribute('data-id') || '';
+                  const isIn = node.classList.contains('message-in') || id.startsWith('false_');
+                  const isOut = node.classList.contains('message-out') || id.startsWith('true_');
+                  if (isIn) {
                     lastCustomerText = txt;
-                  } else if (node.classList.contains('message-out') && lastCustomerText) {
+                  } else if (isOut && lastCustomerText) {
                     pairs.push({ q: lastCustomerText, a: txt });
                     lastCustomerText = null;
                   }
@@ -376,7 +425,7 @@ class WhatsAppWebBridge(
                   return;
                 }
                 const limit = maxChats || 10;
-                const rows = Array.from(document.querySelectorAll('#pane-side [role="listitem"], #pane-side [role="row"]')).slice(0, limit);
+                const rows = getChatRows().slice(0, limit);
                 if (!rows.length) {
                   window.BotBridge && window.BotBridge.onDebug('No chats visible to scan.');
                   return;
@@ -397,7 +446,8 @@ class WhatsAppWebBridge(
                     return;
                   }
                   const row = rows[idx++];
-                  clickElement(row.firstElementChild || row);
+                  const target = row.querySelector('[tabindex], [role="gridcell"]') || row.firstElementChild || row;
+                  clickElement(target);
                   setTimeout(() => {
                     try {
                       const pairs = extractVisiblePairs();
@@ -409,7 +459,6 @@ class WhatsAppWebBridge(
                 step();
               };
 
-              // Also auto-learn silently from whichever chat is currently open every 15s
               setInterval(() => {
                 if (!isConnected() || busy) return;
                 try {
