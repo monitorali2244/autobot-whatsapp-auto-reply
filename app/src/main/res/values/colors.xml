@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_dark">#0B141A</color>
+    <color name="surface">#111B21</color>
+    <color name="card">#182229</color>
+    <color name="card_alt">#202C33</color>
+    <color name="accent">#00A884</color>
+    <color name="accent_bright">#25D366</color>
+    <color name="text_primary">#E9EDEF</color>
+    <color name="text_muted">#8696A0</color>
+    <color name="danger">#F15C6D</color>
+    <color name="warn">#F7B924</color>
+    <color name="border">#2A3942</color>
+    <color name="bubble_bot">#005C4B</color>
+</resources>
