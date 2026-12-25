@@ -4,6 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg_dark"
+    android:fitsSystemWindows="true"
     android:orientation="vertical">
 
     <!-- Header -->
@@ -306,20 +307,20 @@
                             android:textColor="@color/danger" />
                     </LinearLayout>
 
-                    <WebView
-                        android:id="@+id/webWhatsApp"
-                        android:layout_width="match_parent"
-                        android:layout_height="1dp"
-                        android:layout_marginTop="10dp" />
-
                     <TextView
                         android:id="@+id/tvDebugStatus"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="8dp"
                         android:text="Status: Waiting for WhatsApp Web..."
                         android:textColor="@color/accent_bright"
                         android:textSize="11.5sp" />
+
+                    <WebView
+                        android:id="@+id/webWhatsApp"
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="8dp" />
 
                     <Button
                         android:id="@+id/btnBatteryOpt"

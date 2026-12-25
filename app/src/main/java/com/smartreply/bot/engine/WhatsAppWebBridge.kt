@@ -180,6 +180,8 @@ class WhatsAppWebBridge(
               window.__autobotInjected = true;
 
               const seenIds = new Set();
+              const rowPreviews = new Map();
+              let initializedPreviews = false;
               let busy = false;
               let lastConnected = null;
               let tickCount = 0;
@@ -219,6 +221,16 @@ class WhatsAppWebBridge(
                 return titleEl ? (titleEl.getAttribute('title') || titleEl.innerText || '').trim() : '';
               }
 
+              function getRowPreview(row) {
+                // Skip rows where the last message was sent by us (has checkmarks)
+                if (row.querySelector('span[data-icon="status-check"], span[data-icon="status-dblcheck"], span[data-icon="status-time"]')) {
+                  return '';
+                }
+                const lastMsgEl = row.querySelector('[data-testid="last-msg-status"] ~ span, span[title]:not([dir="auto"])') ||
+                                  row.querySelectorAll('span[dir="ltr"], span[dir="auto"]')[1];
+                return lastMsgEl ? (lastMsgEl.getAttribute('title') || lastMsgEl.innerText || '').trim() : '';
+              }
+
               function getActiveChatTitle() {
                 const header = document.querySelector('#main header span[dir="auto"][title]') ||
                                document.querySelector('#main header [title]') ||
@@ -235,7 +247,6 @@ class WhatsAppWebBridge(
                 }
                 if (!incoming.length) return null;
 
-                // Ensure the very last message in the chat is actually incoming (not our own reply)
                 const allMsgs = Array.from(main.querySelectorAll('div.message-in, div.message-out, [data-id^="false_"], [data-id^="true_"]'));
                 if (allMsgs.length) {
                   const veryLast = allMsgs[allMsgs.length - 1];
@@ -265,7 +276,6 @@ class WhatsAppWebBridge(
                 for (const s of spans) {
                   const aria = (s.getAttribute('aria-label') || '').toLowerCase();
                   if (aria.includes('unread')) return true;
-                  // Unread counter pill is typically a small span with only 1-3 digits
                   const txt = (s.innerText || '').trim();
                   if (/^\d{1,3}$/.test(txt) && s.children.length === 0) {
                     const bg = window.getComputedStyle(s).backgroundColor;
@@ -300,20 +310,32 @@ class WhatsAppWebBridge(
                   const rows = getChatRows();
                   let unreadCount = 0;
                   let openedUnread = false;
-                  for (const row of rows) {
-                    if (hasUnreadBadge(row)) {
-                      unreadCount++;
-                      if (!openedUnread) {
-                        const title = getChatTitleFromRow(row);
-                        if (title && title !== activeTitle) {
-                          const target = row.querySelector('[tabindex], [role="gridcell"]') || row.firstElementChild || row;
-                          clickElement(target);
-                          openedUnread = true;
-                          window.BotBridge && window.BotBridge.onDebug('Opening unread chat: ' + title);
+
+                  for (let i = 0; i < rows.length; i++) {
+                    const row = rows[i];
+                    const title = getChatTitleFromRow(row);
+                    const isUnread = hasUnreadBadge(row);
+                    if (isUnread) unreadCount++;
+
+                    let previewChanged = false;
+                    if (i < 6 && title) {
+                      const prevText = getRowPreview(row);
+                      if (prevText) {
+                        if (initializedPreviews && rowPreviews.get(title) !== prevText) {
+                          previewChanged = true;
                         }
+                        rowPreviews.set(title, prevText);
                       }
                     }
+
+                    if ((isUnread || previewChanged) && !openedUnread && title && title !== activeTitle) {
+                      const target = row.querySelector('[tabindex], [role="gridcell"]') || row.firstElementChild || row;
+                      clickElement(target);
+                      openedUnread = true;
+                      window.BotBridge && window.BotBridge.onDebug('Opening chat: ' + title);
+                    }
                   }
+                  if (rows.length > 0) initializedPreviews = true;
 
                   if (tickCount % 6 === 0 && !openedUnread) {
                     window.BotBridge && window.BotBridge.onDebug('Linked • Watching ' + rows.length + ' chats (' + unreadCount + ' unread)');
